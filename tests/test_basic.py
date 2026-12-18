@@ -102,3 +102,11 @@ def test_short_bank_names(text, acct):
 ])
 def test_bank_words_without_accounts(text):
     assert kinds(text) == []
+
+
+def test_ip_after_word_with_v_is_still_ip():
+    from kor_pseudo import find
+    assert [h.kind for h in find("server 10.0.0.12 접속 안 됨")] == ["IP"]
+    assert [h.kind for h in find("서버 IP: 192.168.0.7")] == ["IP"]
+    assert find("버전 1.2.3.4 배포") == []
+    assert find("v1.2.3.4 릴리스") == []

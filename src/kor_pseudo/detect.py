@@ -80,6 +80,9 @@ _BIZ = re.compile(_L + r"\d{3}-\d{2}-\d{5}" + _R)
 _DRIVER = re.compile(_L + r"\d{2}-\d{2}-\d{6}-\d{2}" + _R)
 _PASSPORT = re.compile(r"(?<![A-Za-z0-9])(?:[MSRODG]\d{8}|M\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")
 _ACCOUNT = re.compile(_L + r"(?:\d{2,7}(?:[-\s]\d{1,7}){1,4}|\d{10,14})" + _R)
+# "버전 1.2.3.4", "v1.2.3.4": a version string, not an address. Only right before the number,
+# so "server 10.0.0.1" is still an IP.
+_VERSION = re.compile(r"(?:버전|(?<![A-Za-z])(?:version|ver\.?|v))\s*[:=]?\s*$", re.IGNORECASE)
 _IP = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
 
 # Bank names as people actually write them, short forms included, plus transfer words.
@@ -229,7 +232,7 @@ DETECTORS: dict[str, Detector] = {
     "전화": lambda t: [*_rx("전화", _MOBILE)(t), *_rx("전화", _LANDLINE)(t), *_rx("전화", _REP)(t)],
     "여권": _rx("여권", _PASSPORT),
     "이메일": _rx("이메일", _EMAIL),
-    "IP": lambda t: [h for h in _rx("IP", _IP)(t) if not _near(t, h.start, ("버전", "version", "ver", "v"), before=8)],
+    "IP": lambda t: [h for h in _rx("IP", _IP)(t) if not _VERSION.search(t[max(0, h.start - 10):h.start])],
     "주소": lambda t: [*_rx("주소", _ADDRESS)(t), *_rx("주소", _JIBUN)(t)],
 }
 
