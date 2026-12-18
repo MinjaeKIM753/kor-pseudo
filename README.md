@@ -4,69 +4,69 @@
   <img src="header.png" alt="kor-pseudo" width="640">
 </p>
 
-<p align="center">You hand it Korean text before an LLM call. The model gets tags instead of names and numbers, and you get the real values back in its answer.</p>
+<p align="center">LLM에 보내기 전에 한국어 글 속 개인정보를 태그로 바꾸고, 답이 오면 원래 값으로 되돌립니다.</p>
 
-## What it is
+## 무엇을 하나
 
-| You bring | You get back |
+| 넣는 것 | 받는 것 |
 |---|---|
-| Text, a prompt or a chat `messages` list | The same text with `[이름_1]`, `[전화_1]` ... in place |
-| The model's answer | The answer with the real values put back |
-| Names you already know, if any | A tag map that never leaves your process |
+| 글, 프롬프트, 채팅 `messages` 목록 | 개인정보 자리에 `[이름_1]`, `[전화_1]` 같은 태그가 들어간 글 |
+| 모델의 답 | 태그를 원래 값으로 되돌린 답 |
+| 미리 아는 이름 (선택) | 태그와 원래 값의 대응표. 프로세스 밖으로 나가지 않습니다 |
 
-No dependencies, no model download, no network. Regex plus checks.
+외부 라이브러리, 모델 다운로드, 네트워크 호출이 모두 없습니다. 정규식과 검증 규칙만 씁니다.
 
-## Why it matters
+## 왜 필요한가
 
-Korean customer data goes into prompts every day: support tickets, 상담 기록, 신청서. Most PII tools are built for English and miss 주민번호, 사업자번호 or a name followed by 고객님.
+상담 기록, 신청서, 고객 문의처럼 한국어 개인정보가 담긴 글이 매일 프롬프트로 들어갑니다. 대부분의 PII 도구는 영어 기준이라 주민번호, 사업자번호, "고객님" 앞의 이름을 놓칩니다.
 
-![What the model sees](flow.png)
+![모델에게는 태그만 보입니다](flow.png)
 
-The same value always gets the same tag, so the model can still say "the person in [이름_1] asked about [계좌_1]" and the answer comes back readable.
+같은 값은 항상 같은 태그가 됩니다. 그래서 모델이 "[이름_1]님의 [계좌_1]로 환불" 같은 답을 써도 되돌렸을 때 자연스럽게 읽힙니다.
 
-## What it finds
+## 무엇을 찾나
 
-| Kind | How it decides |
+| 종류 | 판단 방법 |
 |---|---|
-| 주민번호, 외국인등록번호 | 13 digits, real birth date, gender digit 1 to 8 |
-| 카드 | 13 to 19 digits that pass Luhn |
-| 사업자번호 | `000-00-00000` with a valid check digit |
-| 계좌 | digit groups with a bank word just before (은행, 농협, 카카오뱅크, 예금주 ...) |
-| 전화 | mobile, landline, `+82`, 1588-style numbers |
-| 주소 | road-name and lot-number addresses that start with a 시·도 |
-| 이름 | surname + 1 to 2 syllables before a title (님, 고객님, 대리, 팀장 ...) or after a label (성명:, 예금주 ...). Once found, every other mention is tagged too |
-| 이메일, IP, 여권, 운전면허 | format |
+| 주민번호, 외국인등록번호 | 13자리, 실제 존재하는 생년월일, 성별 자리 1~8 |
+| 카드 | 13~19자리, Luhn 검사 통과 |
+| 사업자번호 | `000-00-00000` 형식, 검증 숫자 일치 |
+| 계좌 | 바로 앞에 은행 관련 단어가 있는 숫자 묶음 (은행, 농협, 카카오뱅크, 예금주 등) |
+| 전화 | 휴대폰, 일반전화, `+82`, 1588 같은 대표번호 |
+| 주소 | 시·도로 시작하는 도로명 주소와 지번 주소 |
+| 이름 | 호칭 앞(님, 고객님, 대리, 팀장 등)이나 라벨 뒤(성명:, 예금주 등)에 오는 성 + 1~2글자. 한 번 찾으면 글 속 다른 곳도 모두 바꿉니다 |
+| 이메일, IP, 여권, 운전면허 | 형식 |
 
-## How well it works
+## 얼마나 잘 찾나
 
-Three test sets, all in [`eval/`](eval).
+테스트 세트 세 개로 쟀고, 모두 [`eval/`](eval)에 있습니다.
 
-| Set | Sentences | v0.1 precision / recall | now |
+| 세트 | 문장 수 | v0.1 정밀도 / 재현율 | 현재 |
 |---|---|---|---|
-| synthetic, from templates | 1,000 | 1.000 / 1.000 | 1.000 / 1.000 |
-| hard cases | 30 | 0.944 / 0.607 | 0.950 / 0.679 |
-| hard cases 2, bank-heavy | 50 | 0.708 / 0.436 | 1.000 / 0.974 |
+| 템플릿으로 만든 합성 문장 | 1,000 | 1.000 / 1.000 | 1.000 / 1.000 |
+| 어려운 문장 | 30 | 0.944 / 0.607 | 0.950 / 0.679 |
+| 어려운 문장 2 (계좌 위주) | 50 | 0.708 / 0.436 | 1.000 / 0.974 |
 
-Read these with care. The synthetic set uses the same patterns the detectors were built on. Both hard sets were written before the changes they measure, but by the same person who then made the changes, so they are not a blind test. A set written by someone else is the next step.
+수치는 조심해서 봐야 합니다. 합성 세트는 탐지 규칙과 같은 패턴으로 만들었습니다. 어려운 문장 세트 두 개는 개선 전에 썼지만, 쓴 사람과 고친 사람이 같아서 블라인드 테스트가 아닙니다. 다른 사람이 쓴 세트로 재는 것이 다음 단계입니다.
 
-Accounts on hard set 2 went from 4 of 23 found to 23 of 23. The fix was three things together:
+어려운 문장 2에서 계좌는 23개 중 4개만 찾다가 23개를 모두 찾게 됐습니다. 세 가지를 함께 고쳤습니다.
 
 | | |
 |---|---|
-| Short bank names | 신한, 국민, KB, 우리, 하나, 기업, IBK, 농협, 카뱅, 토스, 케뱅, 새마을, 수협, 우체국, iM, SC제일 ... |
-| Number shape | 10 to 16 digits, grouped or not. A date or a 4-4-4-4 card shape is not an account |
-| Words in between | 주문, 영수증, 송장, 승인, 대표번호, 카드 between the bank name and the number cancel it. 신한카드 승인번호 is not an account |
+| 은행 약칭 | 신한, 국민, KB, 우리, 하나, 기업, IBK, 농협, 카뱅, 토스, 케뱅, 새마을, 수협, 우체국, iM, SC제일 등 |
+| 숫자 모양 | 묶음이 있든 없든 10~16자리. 날짜나 4-4-4-4 카드 모양은 계좌가 아닙니다 |
+| 사이에 낀 단어 | 은행명과 숫자 사이에 주문, 영수증, 송장, 승인, 대표번호, 카드가 있으면 계좌로 보지 않습니다. "신한카드 승인번호"는 계좌가 아닙니다 |
 
-What it still misses:
+아직 놓치는 것:
 
-| Missed | Example |
+| 놓치는 경우 | 예시 |
 |---|---|
-| a name with no title or label | `안녕하세요 김지수입니다`, `국민 123401-04-567890 김하늘` |
-| numbers in Hangul or split apart | `공일공 일이삼사`, `앞자리 950315 뒷자리 ...` |
-| addresses without a 시·도 | `판교역로 235` |
-| obfuscated email, romanised names | `minjae.kim(at)gmail.com`, `Kim Minjae` |
+| 호칭이나 라벨 없는 이름 | `안녕하세요 김지수입니다`, `국민 123401-04-567890 김하늘` |
+| 한글로 쓰거나 나눠 쓴 숫자 | `공일공 일이삼사`, `앞자리 950315 뒷자리 ...` |
+| 시·도 없이 시작하는 주소 | `판교역로 235` |
+| 변형한 이메일, 로마자 이름 | `minjae.kim(at)gmail.com`, `Kim Minjae` |
 
-## Install and run
+## 설치와 사용
 
 ```bash
 pip install git+https://github.com/MinjaeKIM753/kor-pseudo
@@ -80,27 +80,23 @@ safe = p.mask("성명: 김민재, 연락처 010-1234-5678")
 # '성명: [이름_1], 연락처 [전화_1]'
 
 answer = call_your_llm(safe)
-p.unmask(answer)          # real values back
+p.unmask(answer)          # 원래 값으로 되돌림
 ```
 
-Around an existing client:
+이미 쓰고 있는 클라이언트에 감싸서:
 
 ```python
-ask = p.wrap(call_your_llm)          # masks the prompt, messages= and system=, unmasks the reply
+ask = p.wrap(call_your_llm)          # 프롬프트, messages=, system=을 가리고 답은 되돌림
 ask("김민재 고객님 문의 요약해 줘", messages=[...])
 ```
 
-`unmask` also accepts what models tend to write back: `[ 이름_1 ]`, `【이름_1】`, `[이름 1]`. Keep one `Pseudonymizer` per conversation so tags stay stable across turns. `p.mapping` holds the originals; keep it out of logs.
+`unmask`는 모델이 태그를 조금 바꿔 써도 알아봅니다. `[ 이름_1 ]`, `【이름_1】`, `[이름 1]` 모두 됩니다. 대화 하나에 `Pseudonymizer` 하나를 쓰면 턴이 바뀌어도 태그가 유지됩니다. 원래 값은 `p.mapping`에 있으니 로그에 남기지 마세요.
 
-## Next
+## 다음 할 일
 
-- [ ] a small Korean NER model as an optional extra, for names with no title
-- [x] short bank names
-- [ ] Hangul digits
-- [ ] grow the hard set from real (scrubbed) support text
-
-## 한국어
-
-LLM에 보내기 전에 이름, 주민번호, 전화번호, 계좌, 주소 같은 개인정보를 `[이름_1]` 같은 태그로 바꾸고, 답이 오면 원래 값으로 되돌립니다. 같은 값은 항상 같은 태그가 되므로 모델이 문맥을 잃지 않습니다. 정규식과 체크섬만 쓰기 때문에 외부로 나가는 데이터가 없습니다. 짧은 은행명(신한, 카뱅, 토스 등)도 이제 잡습니다. 호칭 없는 이름과 한글로 쓴 숫자는 아직 놓칩니다.
+- [ ] 호칭 없는 이름을 위한 작은 한국어 NER 모델 (선택 설치)
+- [x] 은행 약칭
+- [ ] 한글로 쓴 숫자
+- [ ] 실제 상담 글(비식별 처리)로 어려운 문장 세트 늘리기
 
 MIT.
