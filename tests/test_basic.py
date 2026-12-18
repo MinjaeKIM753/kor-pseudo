@@ -1,3 +1,4 @@
+import pytest
 import sys
 from pathlib import Path
 
@@ -79,3 +80,25 @@ def test_wrap_masks_in_and_unmasks_out():
 def test_synthetic_regression():
     table, fp, fn = synth.score(synth.build(300))
     assert sum(fp.values()) == 0 and sum(fn.values()) == 0, table
+
+
+@pytest.mark.parametrize("text,acct", [
+    ("신한 110-432-987654 로 보내주세요", "110-432-987654"),
+    ("카뱅 3333-12-3456789", "3333-12-3456789"),
+    ("토스 1000-0123-4567", "1000-0123-4567"),
+    ("이체할 곳 우리은행 1002345678901", "1002345678901"),
+    ("입금 계좌는 하나 620 123456 78901 입니다", "620 123456 78901"),
+])
+def test_short_bank_names(text, acct):
+    assert ("계좌", acct) in kinds(text)
+
+
+@pytest.mark.parametrize("text", [
+    "신한카드 승인번호 30012345 확인",
+    "농협 하나로마트 영수증 번호 1234-5678-9012",
+    "카카오 주문 1234567890 배송 시작",
+    "토스 앱에서 송금 내역 2026-12-18 확인",
+    "버전 1.2.3.4 배포 완료",
+])
+def test_bank_words_without_accounts(text):
+    assert kinds(text) == []

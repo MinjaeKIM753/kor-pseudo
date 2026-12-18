@@ -79,10 +79,35 @@ _CARD = re.compile(_L + r"\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{1,7}" + _R)
 _BIZ = re.compile(_L + r"\d{3}-\d{2}-\d{5}" + _R)
 _DRIVER = re.compile(_L + r"\d{2}-\d{2}-\d{6}-\d{2}" + _R)
 _PASSPORT = re.compile(r"(?<![A-Za-z0-9])(?:[MSRODG]\d{8}|M\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")
-_ACCOUNT = re.compile(_L + r"\d{2,6}-\d{2,6}-\d{2,7}(?:-\d{1,3})?" + _R)
+_ACCOUNT = re.compile(_L + r"(?:\d{2,7}(?:[-\s]\d{1,7}){1,4}|\d{10,14})" + _R)
 _IP = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
 
-_BANKS = ("은행", "계좌", "농협", "신협", "새마을", "우체국", "카카오뱅크", "토스뱅크", "케이뱅크", "입금", "송금", "예금주")
+# Bank names as people actually write them, short forms included, plus transfer words.
+_BANKS = (
+    "은행", "뱅크", "계좌", "입금", "송금", "이체", "예금주", "환불",
+    "신한", "국민", "KB", "우리", "하나", "기업", "IBK", "농협", "NH", "신협", "새마을", "수협", "우체국",
+    "카카오", "카뱅", "토스", "케뱅", "케이뱅크", "iM", "대구", "부산", "경남", "광주", "전북", "제주",
+    "SC제일", "제일", "씨티", "산업", "KDB",
+)
+# Words that mean the number next to a bank name is something else.
+_NOT_ACCOUNT = ("주문", "영수증", "송장", "승인", "대표번호", "상담", "연락", "전화", "팩스", "사업자", "회원번호", "고객센터", "카드")
+_DATE = re.compile(r"(?:19|20)\d{2}[-.\s]?(?:0[1-9]|1[0-2])[-.\s]?(?:0[1-9]|[12]\d|3[01])$")
+
+
+def _account_ok(text: str, m: re.Match) -> bool:
+    raw = m[0]
+    d = _digits(raw)
+    if not 10 <= len(d) <= 16 or _DATE.match(raw):
+        return False
+    groups = re.split(r"[-\s]", raw)
+    if len(groups) == 4 and all(len(g) == 4 for g in groups):
+        return False  # 4-4-4-4 is a card
+    window = text[max(0, m.start() - 15):m.start()]
+    hit = max((window.rfind(w) + len(w) for w in _BANKS if w in window), default=-1)
+    if hit < 0:
+        return False
+    between = window[hit:]
+    return not any(w in between for w in _NOT_ACCOUNT)
 
 
 def _biz_ok(m: re.Match) -> bool:
@@ -124,7 +149,7 @@ _TITLES = (
 )
 _NAME_TITLE = re.compile(rf"(?<![가-힣])((?:{_SUR})[가-힣]{{1,2}})\s?(?={_TITLES})")
 _NAME_LABEL = re.compile(
-    r"(?:성명|이름|고객명|환자명|신청인|보호자|담당자|예금주|수취인|받는\s?분|작성자|대표자)\s*[:：]?\s*"
+    r"(?:성명|이름|고객명|환자명|신청인|신청자|보호자|담당자|예금주|수취인|수령인|받는\s?분|보내는\s?분|작성자|대표자|문의자|요청자|지원자|발신인|수신인|참석자)\s*[:：]?\s*"
     rf"((?:{_SUR})[가-힣]{{1,2}})(?![가-힣])"
 )
 # Words that look like surname + 1-2 syllables but are not names.
@@ -132,7 +157,7 @@ _NOT_NAMES = {
     "이번", "이전", "이후", "이상", "이하", "이미", "이제", "정말", "정도", "조금", "전화", "전체", "전에", "주소",
     "주문", "주말", "고객", "고객님", "신청", "신규", "장기", "한번", "한국", "오늘", "오전", "오후", "문의", "문제",
     "유지", "강제", "안내", "성함", "기본", "기존", "제가", "제출", "제품", "제공", "우리", "우선", "마지막", "하루",
-    "방문", "변경", "도움", "소득", "선택", "연락", "연락처", "위해", "명의", "금액", "인증", "경우", "사용", "부분",
+    "이름", "성명", "기업", "지점", "본점", "은행", "회사", "법인", "개인", "일반", "우수", "담당", "방문", "변경", "도움", "소득", "선택", "연락", "연락처", "위해", "명의", "금액", "인증", "경우", "사용", "부분",
     "부탁", "공지", "현재", "원래", "구매", "지금", "진행", "나중", "남은", "서비스", "모든", "모두", "배송",
 }
 
@@ -152,10 +177,15 @@ def _rest_is_title(cand: str) -> bool:
 def _names(text: str, known: Iterable[str]) -> list[Hit]:
     hits: list[Hit] = []
     for rx in (_NAME_TITLE, _NAME_LABEL):
-        for m in rx.finditer(text):
+        pos = 0
+        while (m := rx.search(text, pos)) is not None:
+            # Resume right after the label, not after the rejected word: "지원자 이름: 한소희".
+            pos = m.start(1)
             if m[1] in _NOT_NAMES or _rest_is_title(m[1]) or any(t.startswith(m[1]) for t in _TITLE_SET):
+                pos = m.start(1) if m.start(1) > m.start() else m.start() + 1
                 continue
             hits.append(Hit("이름", m.start(1), m.end(1), m[1]))
+            pos = m.end(1)
     for name in known:
         for m in re.finditer(re.escape(name), text):
             hits.append(Hit("이름", m.start(), m.end(), name))
@@ -184,16 +214,22 @@ def _rx(kind: str, rx: re.Pattern, ok: Callable[[re.Match], bool] | None = None,
     return run
 
 
+def _accounts(text: str) -> Iterable[Hit]:
+    for m in _ACCOUNT.finditer(text):
+        if _account_ok(text, m):
+            yield Hit("계좌", m.start(), m.end(), m[0].strip())
+
+
 DETECTORS: dict[str, Detector] = {
     "주민번호": _rx("주민번호", _RRN, _rrn_ok),
+    "계좌": _accounts,
     "카드": _rx("카드", _CARD, lambda m: 13 <= len(_digits(m[0])) <= 19 and _luhn(_digits(m[0]))),
     "운전면허": _rx("운전면허", _DRIVER),
     "사업자번호": _rx("사업자번호", _BIZ, _biz_ok),
-    "계좌": _rx("계좌", _ACCOUNT, context=_BANKS),
     "전화": lambda t: [*_rx("전화", _MOBILE)(t), *_rx("전화", _LANDLINE)(t), *_rx("전화", _REP)(t)],
     "여권": _rx("여권", _PASSPORT),
     "이메일": _rx("이메일", _EMAIL),
-    "IP": _rx("IP", _IP),
+    "IP": lambda t: [h for h in _rx("IP", _IP)(t) if not _near(t, h.start, ("버전", "version", "ver", "v"), before=8)],
     "주소": lambda t: [*_rx("주소", _ADDRESS)(t), *_rx("주소", _JIBUN)(t)],
 }
 
