@@ -1,7 +1,7 @@
 # kor-pseudo
 
 <p align="center">
-  <img src="header.png" alt="kor-pseudo" width="640">
+  <img src="header.png" alt="kor-pseudo: 개인정보를 태그로 바꿔 LLM에 보내고, 답이 오면 원래 값으로 되돌립니다. 이름, 전화, 주소, 주민번호, 카드, 계좌를 찾습니다." width="820">
 </p>
 
 <p align="center">
